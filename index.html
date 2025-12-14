@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seguimiento de Aplicaciones de Empleo</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        const JobTrackerExcel = () => {
+          const [jobs, setJobs] = useState([
+            {
+              id: 1,
+              empresa: 'Tech Corp',
+              puesto: 'Desarrollador Frontend',
+              fechaAplicacion: '2024-12-01',
+              estado: 'Entrevista programada',
+              respuesta: 'Sí',
+              fechaCita: '2024-12-20',
+              horaCita: '10:00',
+              salario: '50000',
+              ubicacion: 'Remoto',
+              contacto: 'rrhh@techcorp.com',
+              notas: 'Entrevista técnica con el equipo'
+            }
+          ]);
+          
+          const [editingId, setEditingId] = useState(null);
+          const [filterEstado, setFilterEstado] = useState('Todos');
+          const [showForm, setShowForm] = useState(false);
+          
+          const [newJob, setNewJob] = useState({
+            empresa: '',
+            puesto: '',
+            fechaAplicacion: new Date().toISOString().split('T')[0],
+            estado: 'Aplicado',
+            respuesta: 'Pendiente',
+            fechaCita: '',
+            horaCita: '',
+            salario: '',
+            ubicacion: '',
+            contacto: '',
+            notas: ''
+          });
+
+          const estados = ['Aplicado', 'En revisión', 'Entrevista programada', 'Entrevista completada', 'Oferta recibida', 'Rechazado', 'Aceptado', 'Retirado'];
+          const respuestas = ['Pendiente', 'Sí', 'No'];
+
+          const getEstadoColor = (estado) => {
+            const colors = {
+              'Aplicado': 'bg-blue-100 text-blue-800',
+              'En revisión': 'bg-yellow-100 text-yellow-800',
+              'Entrevista programada': 'bg-purple-100 text-purple-800',
+              'Entrevista completada': 'bg-indigo-100 text-indigo-800',
+              'Oferta recibida': 'bg-green-100 text-green-800',
+              'Rechazado': 'bg-red-100 text-red-800',
+              'Aceptado': 'bg-emerald-100 text-emerald-800',
+              'Retirado': 'bg-gray-100 text-gray-800'
+            };
+            return colors[estado] || 'bg-gray-100 text-gray-800';
+          };
+
+          const addJob = () => {
+            if (newJob.empresa && newJob.puesto) {
+              setJobs([...jobs, { ...newJob, id: Date.now() }]);
+              setNewJob({
+                empresa: '',
+                puesto: '',
+                fechaAplicacion: new Date().toISOString().split('T')[0],
+                estado: 'Aplicado',
+                respuesta: 'Pendiente',
+                fechaCita: '',
+                horaCita: '',
+                salario: '',
+                ubicacion: '',
+                contacto: '',
+                notas: ''
+              });
+              setShowForm(false);
+            }
+          };
+
+          const deleteJob = (id) => {
+            setJobs(jobs.filter(job => job.id !== id));
+          };
+
+          const updateJob = (id, field, value) => {
+            setJobs(jobs.map(job => job.id === id ? { ...job, [field]: value } : job));
+          };
+
+          const exportToExcel = () => {
+            const headers = ['Empresa', 'Puesto', 'Fecha Aplicación', 'Estado', 'Respuesta', 'Fecha Cita', 'Hora Cita', 'Salario', 'Ubicación', 'Contacto', 'Notas'];
+            const csvContent = [
+              headers.join(','),
+              ...jobs.map(job => [
+                `"${job.empresa}"`,
+                `"${job.puesto}"`,
+                job.fechaAplicacion,
+                `"${job.estado}"`,
+                job.respuesta,
+                job.fechaCita || '',
+                job.horaCita || '',
+                job.salario || '',
+                `"${job.ubicacion || ''}"`,
+                job.contacto || '',
+                `"${job.notas || ''}"`
+              ].join(','))
+            ].join('\n');
+
+            const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `aplicaciones_empleo_${new Date().toISOString().split('T')[0]}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+          };
+
+          const addToGoogleCalendar = (job) => {
+            if (!job.fechaCita) {
+              alert('Esta aplicación no tiene fecha de cita programada');
+              return;
+            }
+
+            const timeString = job.horaCita || '09:00';
+            const startDate = new Date(`${job.fechaCita}T${timeString}:00`);
+            const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
+
+            const formatDateForCalendar = (date) => {
+              const year = date.getFullYear();
+              const month = String(date.getMonth() + 1).padStart(2, '0');
+              const day = String(date.getDate()).padStart(2, '0');
+              const hours = String(date.getHours()).padStart(2, '0');
+              const minutes = String(date.getMinutes()).padStart(2, '0');
+              const seconds = String(date.getSeconds()).padStart(2, '0');
+              return `${year}${month}${day}T${hours}${minutes}${seconds}`;
+            };
+
+            const title = `Entrevista: ${job.puesto} - ${job.empresa}`;
+            const details = `Puesto: ${job.puesto}%0AEmpresa: ${job.empresa}%0AEstado: ${job.estado}%0AContacto: ${job.contacto || 'No especificado'}%0AUbicación: ${job.ubicacion || 'No especificada'}%0ASalario esperado: ${job.salario || 'No especificado'}%0A%0ANotas: ${job.notas || 'Sin notas adicionales'}`;
+
+            const calendarUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${formatDateForCalendar(startDate)}/${formatDateForCalendar(endDate)}&details=${details}&location=${encodeURIComponent(job.ubicacion || 'Por definir')}`;
+
+            window.open(calendarUrl, '_blank');
+          };
+
+          const filteredJobs = useMemo(() => {
+            if (filterEstado === 'Todos') return jobs;
+            return jobs.filter(job => job.estado === filterEstado);
+          }, [jobs, filterEstado]);
+
+          const stats = useMemo(() => {
+            return {
+              total: jobs.length,
+              pendientes: jobs.filter(j => j.respuesta === 'Pendiente').length,
+              entrevistas: jobs.filter(j => j.estado.includes('Entrevista')).length,
+              ofertas: jobs.filter(j => j.estado === 'Oferta recibida').length
+            };
+          }, [jobs]);
+
+          const proximasCitas = useMemo(() => {
+            const hoy = new Date().toISOString().split('T')[0];
+            return jobs
+              .filter(j => j.fechaCita && j.fechaCita >= hoy)
+              .sort((a, b) => a.fechaCita.localeCompare(b.fechaCita))
+              .slice(0, 3);
+          }, [jobs]);
+
+          const PlusIcon = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>;
+          const TrashIcon = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>;
+          const EditIcon = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>;
+          const CheckIcon = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>;
+          const XIcon = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>;
+          const CalendarIcon = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>;
+          const TrendingUpIcon = () => <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>;
+          const ClockIcon = () => <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+          const CheckCircleIcon = () => <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>;
+          const DownloadIcon = () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>;
+          const CalendarPlusIcon = () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v6m3-3H9" /></svg>;
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+              <div className="max-w-7xl mx-auto">
+                <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                  <div className="flex justify-between items-start flex-wrap gap-4">
+                    <div>
+                      <h1 className="text-3xl font-bold text-gray-800 mb-2">📋 Seguimiento de Aplicaciones de Empleo</h1>
+                      <p className="text-gray-600">Gestiona todas tus oportunidades laborales en un solo lugar</p>
+                    </div>
+                    <button
+                      onClick={exportToExcel}
+                      className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 font-semibold transition shadow-md"
+                    >
+                      <DownloadIcon />
+                      Exportar a Excel
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                  <div className="bg-white rounded-lg shadow p-4 border-l-4 border-blue-500">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-gray-600 text-sm">Total Aplicaciones</p>
+                        <p className="text-3xl font-bold text-gray-800">{stats.total}</p>
+                      </div>
+                      <div className="text-blue-500"><TrendingUpIcon /></div>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-white rounded-lg shadow p-4 border-l-4 border-yellow-500">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-gray-600 text-sm">Respuestas Pendientes</p>
+                        <p className="text-3xl font-bold text-gray-800">{stats.pendientes}</p>
+                      </div>
+                      <div className="text-yellow-500"><ClockIcon /></div>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-white rounded-lg shadow p-4 border-l-4 border-purple-500">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-gray-600 text-sm">Entrevistas</p>
+                        <p className="text-3xl font-bold text-gray-800">{stats.entrevistas}</p>
+                      </div>
+                      <div className="text-purple-500"><CalendarIcon /></div>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-white rounded-lg shadow p-4 border-l-4 border-green-500">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-gray-600 text-sm">Ofertas Recibidas</p>
+                        <p className="text-3xl font-bold text-gray-800">{stats.ofertas}</p>
+                      </div>
+                      <div className="text-green-500"><CheckCircleIcon /></div>
+                    </div>
+                  </div>
+                </div>
+
+                {proximasCitas.length > 0 && (
+                  <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                    <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                      <div className="text-purple-600"><CalendarIcon /></div>
+                      Próximas Citas
+                    </h2>
+                    <div className="space-y-2">
+                      {proximasCitas.map(job => (
+                        <div key={job.id} className="flex items-center justify-between p-3 bg-purple-50 rounded-lg flex-wrap gap-2">
+                          <div className="flex-1">
+                            <p className="font-semibold text-gray-800">{job.empresa} - {job.puesto}</p>
+                            <p className="text-sm text-gray-600">
+                              {job.fechaCita} {job.horaCita && `a las ${job.horaCita}`}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${getEstadoColor(job.estado)}`}>
+                              {job.estado}
+                            </span>
+                            <button
+                              onClick={() => addToGoogleCalendar(job)}
+                              className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded-lg flex items-center gap-1 text-sm font-semibold transition"
+                              title="Agregar a Google Calendar"
+                            >
+                              <CalendarPlusIcon />
+                              Calendario
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                  <div className="flex flex-wrap gap-4 items-center justify-between">
+                    <button
+                      onClick={() => setShowForm(!showForm)}
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg flex items-center gap-2 font-semibold transition"
+                    >
+                      <PlusIcon />
+                      Nueva Aplicación
+                    </button>
+                    
+                    <div className="flex items-center gap-2">
+                      <label className="text-gray-700 font-semibold">Filtrar por estado:</label>
+                      <select
+                        value={filterEstado}
+                        onChange={(e) => setFilterEstado(e.target.value)}
+                        className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      >
+                        <option>Todos</option>
+                        {estados.map(e => <option key={e}>{e}</option>)}
+                      </select>
+                    </div>
+                  </div>
+
+                  {showForm && (
+                    <div className="mt-6 p-6 bg-gray-50 rounded-lg border-2 border-blue-200">
+                      <h3 className="text-lg font-bold text-gray-800 mb-4">Agregar Nueva Aplicación</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <input
+                          type="text"
+                          placeholder="Empresa *"
+                          value={newJob.empresa}
+                          onChange={(e) => setNewJob({...newJob, empresa: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Puesto *"
+                          value={newJob.puesto}
+                          onChange={(e) => setNewJob({...newJob, puesto: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                        <input
+                          type="date"
+                          value={newJob.fechaAplicacion}
+                          onChange={(e) => setNewJob({...newJob, fechaAplicacion: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                        <select
+                          value={newJob.estado}
+                          onChange={(e) => setNewJob({...newJob, estado: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        >
+                          {estados.map(e => <option key={e}>{e}</option>)}
+                        </select>
+                        <select
+                          value={newJob.respuesta}
+                          onChange={(e) => setNewJob({...newJob, respuesta: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        >
+                          {respuestas.map(r => <option key={r}>{r}</option>)}
+                        </select>
+                        <input
+                          type="date"
+                          placeholder="Fecha de cita"
+                          value={newJob.fechaCita}
+                          onChange={(e) => setNewJob({...newJob, fechaCita: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                        <input
+                          type="time"
+                          placeholder="Hora de cita"
+                          value={newJob.horaCita}
+                          onChange={(e) => setNewJob({...newJob, horaCita: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Salario esperado"
+                          value={newJob.salario}
+                          onChange={(e) => setNewJob({...newJob, salario: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Ubicación"
+                          value={newJob.ubicacion}
+                          onChange={(e) => setNewJob({...newJob, ubicacion: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Contacto"
+                          value={newJob.contacto}
+                          onChange={(e) => setNewJob({...newJob, contacto: e.target.value})}
+                          className="border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        />
+                      </div>
+                      <textarea
+                        placeholder="Notas adicionales"
+                        value={newJob.notas}
+                        onChange={(e) => setNewJob({...newJob, notas: e.target.value})}
+                        className="w-full mt-4 border border-gray-300 rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                        rows="2"
+                      />
+                      <div className="flex gap-2 mt-4">
+                        <button
+                          onClick={addJob}
+                          className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg flex items-center gap-2 font-semibold transition"
+                        >
+                          <CheckIcon />
+                          Guardar
+                        </button>
+                        <button
+                          onClick={() => setShowForm(false)}
+                          className="bg-gray-400 hover:bg-gray-500 text-white px-6 py-2 rounded-lg flex items-center gap-2 font-semibold transition"
+                        >
+                          <XIcon />
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead className="bg-gray-800 text-white">
+                        <tr>
+                          <th className="px-4 py-3 text-left">Empresa</th>
+                          <th className="px-4 py-3 text-left">Puesto</th>
+                          <th className="px-4 py-3 text-left">Fecha Aplicación</th>
+                          <th className="px-4 py-3 text-left">Estado</th>
+                          <th className="px-4 py-3 text-left">Respuesta</th>
+                          <th className="px-4 py-3 text-left">Fecha Cita</th>
+                          <th className="px-4 py-3 text-left">Hora</th>
+                          <th className="px-4 py-3 text-left">Salario</th>
+                          <th className="px-4 py-3 text-left">Ubicación</th>
+                          <th className="px-4 py-3 text-left">Contacto</th>
+                          <th className="px-4 py-3 text-left">Notas</th>
+                          <th className="px-4 py-3 text-center">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredJobs.map((job, index) => (
+                          <tr key={job.id} className={index % 2 === 0 ? 'bg-gray-50' : 'bg-white'}>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <input
+                                  type="date"
+                                  value={job.fechaCita}
+                                  onChange={(e) => updateJob(job.id, 'fechaCita', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                />
+                              ) : (
+                                <span className="text-sm">{job.fechaCita || '-'}</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <input
+                                  type="time"
+                                  value={job.horaCita}
+                                  onChange={(e) => updateJob(job.id, 'horaCita', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                />
+                              ) : (
+                                <span className="text-sm">{job.horaCita || '-'}</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <input
+                                  type="text"
+                                  value={job.salario}
+                                  onChange={(e) => updateJob(job.id, 'salario', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                />
+                              ) : (
+                                job.salario || '-'
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <input
+                                  type="text"
+                                  value={job.ubicacion}
+                                  onChange={(e) => updateJob(job.id, 'ubicacion', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                />
+                              ) : (
+                                job.ubicacion || '-'
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-sm">{job.contacto || '-'}</td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <textarea
+                                  value={job.notas}
+                                  onChange={(e) => updateJob(job.id, 'notas', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                  rows="2"
+                                />
+                              ) : (
+                                <span className="text-sm text-gray-600">{job.notas || '-'}</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex gap-2 justify-center">
+                                {job.fechaCita && (
+                                  <button
+                                    onClick={() => addToGoogleCalendar(job)}
+                                    className="text-purple-600 hover:text-purple-800"
+                                    title="Agregar a Google Calendar"
+                                  >
+                                    <CalendarPlusIcon />
+                                  </button>
+                                )}
+                                {editingId === job.id ? (
+                                  <button
+                                    onClick={() => setEditingId(null)}
+                                    className="text-green-600 hover:text-green-800"
+                                  >
+                                    <CheckIcon />
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => setEditingId(job.id)}
+                                    className="text-blue-600 hover:text-blue-800"
+                                  >
+                                    <EditIcon />
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => deleteJob(job.id)}
+                                  className="text-red-600 hover:text-red-800"
+                                >
+                                  <TrashIcon />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  
+                  {filteredJobs.length === 0 && (
+                    <div className="text-center py-12 text-gray-500">
+                      <p className="text-lg">No hay aplicaciones registradas</p>
+                      <p className="text-sm mt-2">Haz clic en "Nueva Aplicación" para comenzar</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        ReactDOM.render(<JobTrackerExcel />, document.getElementById('root'));
+    </script>
+</body>
+</html>text"
+                                  value={job.empresa}
+                                  onChange={(e) => updateJob(job.id, 'empresa', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                />
+                              ) : (
+                                <span className="font-semibold text-gray-800">{job.empresa}</span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <input
+                                  type="text"
+                                  value={job.puesto}
+                                  onChange={(e) => updateJob(job.id, 'puesto', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                />
+                              ) : (
+                                job.puesto
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-sm">{job.fechaAplicacion}</td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <select
+                                  value={job.estado}
+                                  onChange={(e) => updateJob(job.id, 'estado', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                >
+                                  {estados.map(e => <option key={e}>{e}</option>)}
+                                </select>
+                              ) : (
+                                <span className={`px-2 py-1 rounded-full text-xs font-semibold ${getEstadoColor(job.estado)}`}>
+                                  {job.estado}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <select
+                                  value={job.respuesta}
+                                  onChange={(e) => updateJob(job.id, 'respuesta', e.target.value)}
+                                  className="w-full border rounded px-2 py-1"
+                                >
+                                  {respuestas.map(r => <option key={r}>{r}</option>)}
+                                </select>
+                              ) : (
+                                <span className={`font-semibold ${
+                                  job.respuesta === 'Sí' ? 'text-green-600' : 
+                                  job.respuesta === 'No' ? 'text-red-600' : 
+                                  'text-yellow-600'
+                                }`}>
+                                  {job.respuesta}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              {editingId === job.id ? (
+                                <input
+                                  type="
